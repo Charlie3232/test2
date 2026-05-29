@@ -1,0 +1,1147 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>後台管理 | 小樣兒園藝</title>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@300;500;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --bg:#d8d8d8; --grain:#c0c0c0; --dark:#121212; --green:#4e5a4d; --red:#b03030; --amber:#8a7555; --card:rgba(255,255,255,0.45); }
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body { background-color:var(--bg); background-image:radial-gradient(var(--grain) 1px,transparent 0); background-size:30px 30px; font-family:'Noto Serif TC',serif; min-height:100vh; }
+
+        #lock-screen { position:fixed; inset:0; background:var(--dark); display:flex; flex-direction:column; align-items:center; justify-content:center; z-index:9999; }
+        .lock-logo  { color:white; font-size:1.8rem; letter-spacing:3px; font-weight:700; margin-bottom:6px; }
+        .lock-sub   { color:#888; font-size:0.75rem; letter-spacing:2px; margin-bottom:40px; }
+        .lock-title { color:white; font-size:1rem; letter-spacing:4px; margin-bottom:20px; opacity:0.6; }
+        .keypad-display { background:rgba(255,255,255,0.08); border-radius:12px; padding:14px 30px; font-size:2rem; letter-spacing:8px; color:white; margin-bottom:25px; min-width:180px; text-align:center; min-height:60px; }
+        .keypad { display:grid; grid-template-columns:repeat(3,72px); gap:12px; }
+        .key { width:72px; height:72px; border-radius:50%; background:rgba(255,255,255,0.1); border:none; color:white; font-size:1.4rem; font-family:inherit; cursor:pointer; transition:background 0.15s; }
+        .key:active { background:rgba(255,255,255,0.3); }
+        .key.del   { font-size:1rem; background:rgba(255,255,255,0.05); }
+        .key.empty { background:none; cursor:default; }
+        .lock-error { color:#e06060; font-size:0.8rem; margin-top:15px; letter-spacing:1px; min-height:20px; }
+
+        #admin-body { display:none; max-width:820px; margin:0 auto; padding:30px 20px 80px; }
+        .admin-header { text-align:center; padding:30px 0 20px; }
+        .admin-header h1 { font-size:1.5rem; letter-spacing:3px; }
+        .admin-header p  { font-size:0.75rem; color:#888; margin-top:5px; letter-spacing:1px; }
+
+        .tab-bar { display:flex; gap:10px; margin-bottom:25px; }
+        .tab-btn { flex:1; padding:12px; border-radius:12px; border:none; background:rgba(255,255,255,0.4); font-family:inherit; font-size:0.85rem; font-weight:700; cursor:pointer; transition:all 0.2s; letter-spacing:1px; }
+        .tab-btn.active { background:var(--dark); color:white; }
+
+        .sub-page { display:none; }
+        .sub-page.active { display:block; }
+        .back-btn { display:flex; align-items:center; gap:6px; background:none; border:none; font-family:inherit; font-size:0.82rem; color:#888; cursor:pointer; margin-bottom:18px; padding:0; }
+        .back-btn:hover { color:var(--dark); }
+
+        .search-wrap { position:relative; margin-bottom:16px; }
+        .search-input { width:100%; padding:12px 16px 12px 40px; border-radius:14px; border:1px solid rgba(0,0,0,0.1); background:rgba(255,255,255,0.6); font-family:inherit; font-size:0.88rem; outline:none; }
+        .search-input:focus { border-color:var(--green); }
+        .search-icon { position:absolute; left:14px; top:50%; transform:translateY(-50%); color:#aaa; font-size:1rem; pointer-events:none; }
+
+        .plant-group { background:var(--card); border-radius:18px; margin-bottom:12px; border:1px solid rgba(0,0,0,0.06); overflow:hidden; }
+        .plant-group-header { display:flex; align-items:center; gap:14px; padding:16px 18px; cursor:pointer; transition:background 0.15s; user-select:none; }
+        .plant-group-header:hover { background:rgba(255,255,255,0.3); }
+        .plant-thumb { width:52px; height:52px; border-radius:10px; object-fit:cover; background:#ccc; flex-shrink:0; }
+        .plant-group-name { font-weight:700; font-size:0.95rem; flex:1; }
+        .plant-group-meta { font-size:0.72rem; color:#aaa; }
+        .expand-icon { font-size:0.8rem; color:#aaa; transition:transform 0.2s; flex-shrink:0; }
+        .plant-group.expanded .expand-icon { transform:rotate(180deg); }
+        .plant-group-header-actions { display:flex; gap:8px; flex-shrink:0; }
+        .add-variant-btn { padding:6px 14px; border-radius:8px; background:rgba(78,90,77,0.12); border:none; color:var(--green); font-family:inherit; font-size:0.75rem; font-weight:700; cursor:pointer; white-space:nowrap; }
+
+        .plant-variants { display:none; padding:0 18px 14px; border-top:1px dashed rgba(0,0,0,0.08); }
+        .plant-group.expanded .plant-variants { display:block; }
+
+        .variant-row { display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:10px; background:rgba(255,255,255,0.35); margin-top:8px; flex-wrap:wrap; }
+        .variant-label  { font-size:0.82rem; font-weight:700; flex:1; min-width:100px; }
+        .variant-detail { font-size:0.72rem; color:#888; }
+        .variant-actions { display:flex; gap:5px; flex-shrink:0; flex-wrap:wrap; }
+        .vbtn { padding:4px 10px; border-radius:7px; border:none; font-family:inherit; font-size:0.7rem; font-weight:700; cursor:pointer; white-space:nowrap; }
+        .vbtn-edit { background:var(--dark); color:white; }
+        .vbtn-sold { background:rgba(0,0,0,0.08); color:#666; }
+        .vbtn-pre  { background:rgba(138,117,85,0.12); color:var(--amber); }
+        .vbtn-hide { background:rgba(176,48,48,0.1); color:var(--red); }
+        .vbtn-show { background:rgba(78,90,77,0.12); color:var(--green); }
+        .vbtn-del  { background:rgba(176,48,48,0.15); color:var(--red); border:1px solid rgba(176,48,48,0.2); }
+        .status-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+        .dot-instock { background:var(--green); } .dot-preorder { background:var(--amber); }
+        .dot-soldout { background:#bbb; } .dot-hidden { background:#ddd; }
+
+        .form-card { background:var(--card); border-radius:20px; padding:25px; border:1px solid rgba(0,0,0,0.06); }
+        .form-title { font-size:1rem; font-weight:700; letter-spacing:2px; margin-bottom:20px; color:var(--dark); }
+        .fsec { font-size:0.78rem; font-weight:700; color:var(--green); letter-spacing:2px; margin:20px 0 12px; border-bottom:1px solid rgba(0,0,0,0.08); padding-bottom:6px; }
+        .frow { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px; }
+        .frow.full { grid-template-columns:1fr; }
+        .fw { display:flex; flex-direction:column; gap:5px; }
+        .fl { font-size:0.72rem; color:#888; font-weight:700; letter-spacing:0.5px; }
+        .fl .req { color:var(--red); margin-left:2px; }
+        .fi { padding:10px 14px; border-radius:10px; border:1px solid #bbb; background:rgba(255,255,255,0.6); font-family:inherit; font-size:0.88rem; outline:none; width:100%; }
+        .fi:focus { border-color:var(--green); }
+        .fi.required-error { border-color:var(--red) !important; background:rgba(176,48,48,0.04); }
+
+        .status-sel { display:flex; gap:8px; flex-wrap:wrap; }
+        .sopt { padding:7px 16px; border-radius:10px; border:1.5px solid rgba(0,0,0,0.12); background:white; font-family:inherit; font-size:0.78rem; font-weight:700; cursor:pointer; transition:all 0.15s; }
+        .sopt.sel-instock  { background:var(--green); color:white; border-color:var(--green); }
+        .sopt.sel-preorder { background:var(--amber); color:white; border-color:var(--amber); }
+        .sopt.sel-soldout  { background:#888; color:white; border-color:#888; }
+        .sopt.sel-hidden   { background:#333; color:white; border-color:#333; }
+
+        .tag-sel { display:flex; gap:8px; flex-wrap:wrap; }
+        .topt { display:flex; align-items:center; gap:5px; font-size:0.82rem; cursor:pointer; font-weight:500; }
+        .topt input { accent-color:var(--green); width:15px; height:15px; }
+
+        .tags-selector { display:flex; flex-wrap:wrap; gap:8px; }
+        .tag-chip { padding:6px 14px; border-radius:20px; border:1.5px solid rgba(0,0,0,0.12); background:white; font-family:inherit; font-size:0.78rem; cursor:pointer; transition:all 0.15px; font-weight:700; }
+        .tag-chip.selected { background:var(--dark); color:white; border-color:var(--dark); }
+
+        .water-row { display:flex; gap:8px; }
+        .water-row select { flex:1; }
+        .water-row input  { flex:1; display:none; }
+
+        .img-grid4 { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:12px; }
+        .multi-img-btn { width:100%; padding:14px; border-radius:12px; border:2px dashed #bbb; background:rgba(255,255,255,0.5); font-family:inherit; font-size:0.85rem; font-weight:700; color:#888; cursor:pointer; transition:border-color 0.2s; display:flex; flex-direction:column; align-items:center; gap:4px; }
+        .multi-img-btn:hover { border-color:var(--green); color:var(--green); }
+        .multi-img-hint { font-size:0.68rem; font-weight:400; color:#aaa; }
+        .imgfw { display:flex; flex-direction:column; gap:6px; }
+        .img-slot { width:100%; aspect-ratio:1; border-radius:12px; border:1.5px solid rgba(0,0,0,0.1); background:rgba(255,255,255,0.4); overflow:hidden; display:flex; align-items:center; justify-content:center; transition:border-color 0.2s; }
+        .img-slot:hover { border-color:var(--green); }
+        .img-slot-empty { font-size:1.5rem; color:#ccc; }
+        .img-status { font-size:0.68rem; color:#888; text-align:center; min-height:16px; }
+        .img-status.uploading { color:var(--amber); }
+        .img-status.done  { color:var(--green); }
+        .img-status.error { color:var(--red); }
+        .card-img-preview { width:100%; height:120px; object-fit:cover; border-radius:12px; display:none; margin-top:8px; }
+
+        .note-item { display:flex; align-items:flex-start; gap:6px; margin-bottom:8px; }
+        .note-emoji-sel { padding:6px 4px; border-radius:8px; border:1px solid #bbb; background:rgba(255,255,255,0.6); font-size:1rem; cursor:pointer; flex-shrink:0; outline:none; width:52px; text-align:center; }
+        .note-input { flex:1; padding:9px 12px; border-radius:10px; border:1px solid #bbb; background:rgba(255,255,255,0.6); font-family:inherit; font-size:0.82rem; outline:none; }
+        .note-input:focus { border-color:var(--green); }
+        .note-del-btn { background:none; border:none; color:#ccc; cursor:pointer; font-size:1.1rem; padding:0 4px; flex-shrink:0; }
+        .note-del-btn:hover { color:#c00; }
+
+        .section-divider { border:none; border-top:1px dashed rgba(0,0,0,0.12); margin:20px 0; }
+        .sbtn { width:100%; padding:15px; border-radius:12px; border:none; background:var(--dark); color:white; font-family:inherit; font-size:1rem; font-weight:700; cursor:pointer; margin-top:20px; letter-spacing:2px; transition:opacity 0.2s; }
+        .sbtn:disabled { opacity:0.5; cursor:not-allowed; }
+        .sbtn.green { background:var(--green); }
+        .sbtn.ghost { background:none; color:#aaa; border:1px solid #ccc; margin-top:8px; }
+
+        #confirm-dialog { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.6); z-index:9000; align-items:center; justify-content:center; }
+        #confirm-dialog.show { display:flex; }
+        .confirm-box { background:white; border-radius:20px; padding:30px; width:85%; max-width:360px; text-align:center; }
+        .confirm-box h3 { font-size:1rem; margin-bottom:10px; }
+        .confirm-box p  { font-size:0.82rem; color:#888; margin-bottom:25px; line-height:1.6; }
+        .confirm-btns { display:flex; gap:10px; }
+        .confirm-btns button { flex:1; padding:12px; border-radius:10px; border:none; font-family:inherit; font-weight:700; cursor:pointer; font-size:0.88rem; }
+        .btn-cancel { background:rgba(0,0,0,0.06); color:#666; }
+        .btn-confirm-del { background:var(--red); color:white; }
+
+        #admin-toast { display:none; position:fixed; bottom:25px; left:50%; transform:translateX(-50%); background:var(--dark); color:white; padding:12px 28px; border-radius:30px; font-size:0.88rem; z-index:9000; white-space:nowrap; }
+        .loading-row { text-align:center; padding:40px; color:#888; font-size:0.85rem; letter-spacing:2px; }
+    </style>
+</head>
+<body>
+
+<div id="lock-screen">
+    <p class="lock-logo">YourGarden</p>
+    <p class="lock-sub">小樣兒園藝後台</p>
+    <p class="lock-title">請輸入密碼</p>
+    <div class="keypad-display" id="keypad-display">　</div>
+    <div class="keypad">
+        <button class="key" onclick="pressKey('1')">1</button>
+        <button class="key" onclick="pressKey('2')">2</button>
+        <button class="key" onclick="pressKey('3')">3</button>
+        <button class="key" onclick="pressKey('4')">4</button>
+        <button class="key" onclick="pressKey('5')">5</button>
+        <button class="key" onclick="pressKey('6')">6</button>
+        <button class="key" onclick="pressKey('7')">7</button>
+        <button class="key" onclick="pressKey('8')">8</button>
+        <button class="key" onclick="pressKey('9')">9</button>
+        <button class="key empty"></button>
+        <button class="key" onclick="pressKey('0')">0</button>
+        <button class="key del" onclick="delKey()">⌫</button>
+    </div>
+    <p class="lock-error" id="lock-error"></p>
+</div>
+
+<div id="admin-body">
+    <div class="admin-header">
+        <h1>🌿 後台管理</h1>
+        <p>小樣兒園藝 YourGarden</p>
+    </div>
+
+    <div class="tab-bar">
+        <button class="tab-btn active" id="tab-btn-list" onclick="showTab('list')">植物列表</button>
+        <button class="tab-btn" id="tab-btn-add"  onclick="showTab('add')">新增植物</button>
+        <button class="tab-btn" id="tab-btn-tags" onclick="showTab('tags')">標籤管理</button>
+    </div>
+
+    <div class="sub-page active" id="page-list">
+        <div class="search-wrap">
+            <span class="search-icon">🔍</span>
+            <input class="search-input" id="plant-search" type="text" placeholder="搜尋植物名稱…" oninput="filterPlantList()">
+        </div>
+        <div id="plant-list-container"><div class="loading-row">🌿 載入中…</div></div>
+    </div>
+
+    <div class="sub-page" id="page-tags">
+        <div class="form-card">
+            <p class="form-title">🏷️ 標籤管理</p>
+            <div class="fsec">新增標籤</div>
+            <div style="display:flex;gap:10px;margin-bottom:20px;">
+                <input class="fi" id="new-tag-input" type="text" placeholder="輸入標籤名稱，例如：#招財" style="flex:1;">
+                <button class="sbtn green" style="width:auto;padding:10px 20px;margin-top:0;" onclick="addTagToSheet()">新增</button>
+            </div>
+            <div class="fsec">現有標籤 <span style="font-size:0.7rem;color:#aaa;font-weight:400;">點標籤可管理植物</span></div>
+            <div id="tag-list-container" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px;">
+                <div style="color:#aaa;font-size:0.82rem;">載入中…</div>
+            </div>
+        </div>
+        <div class="form-card" id="tag-plant-section" style="display:none;margin-top:16px;">
+            <button class="back-btn" onclick="closeTagPlantSection()">← 返回標籤列表</button>
+            <p class="form-title" id="tag-plant-title">🌿 管理植物標籤</p>
+            <p style="font-size:0.78rem;color:#888;margin-bottom:16px;">勾選哪些植物屬於此標籤</p>
+            <div id="tag-plant-list"></div>
+            <button class="sbtn green" style="margin-top:16px;" onclick="saveTagPlants()">💾 儲存</button>
+        </div>
+    </div>
+
+    <div class="sub-page" id="page-add">
+        <div class="form-card" id="add-form-card">
+            <p class="form-title">＋ 新增植物</p>
+        </div>
+    </div>
+
+    <div class="sub-page" id="page-edit">
+        <button class="back-btn" onclick="showTab('list')">← 返回列表</button>
+        <div class="form-card" id="edit-form-card">
+            <p class="form-title" id="edit-form-title">✏️ 編輯尺寸</p>
+        </div>
+    </div>
+
+    <div class="sub-page" id="page-addvariant">
+        <button class="back-btn" onclick="showTab('list')">← 返回列表</button>
+        <div class="form-card" id="addvariant-form-card">
+            <p class="form-title" id="addvariant-form-title">＋ 新增尺寸</p>
+        </div>
+    </div>
+</div>
+
+<div id="confirm-dialog">
+    <div class="confirm-box">
+        <h3>確認刪除？</h3>
+        <p id="confirm-msg">此操作無法復原。</p>
+        <div class="confirm-btns">
+            <button class="btn-cancel" onclick="closeConfirm()">取消</button>
+            <button class="btn-confirm-del" id="confirm-del-btn">確認刪除</button>
+        </div>
+    </div>
+</div>
+<div id="admin-toast"></div>
+
+<script>
+const SCRIPT_URL     = 'https://script.google.com/macros/s/AKfycbz9fn3CgrHVnpXi_umM9VLhedvKORRZtL21yk0Q7fOi_z50r2iCa0FeN7suT6gpE-CW/exec';
+const ADMIN_PASSWORD = '1332';
+const NOTE_EMOJIS    = ['🌿','🪨','☀️','💧','🏡','⚠️','📦','✂️','🌱','🍃'];
+const DEFAULT_NOTES  = [
+    { emoji:'🌿', text:'植物無型態挑選，店長擇優出貨。' },
+    { emoji:'🌿', text:'活體植物難免自然葉傷，高標請三思。' },
+    { emoji:'🪨', text:'水泥盆底部皆有開孔排水透氣，如需底盤再請詢問加購~' },
+];
+const POT_OPTIONS = [
+    '10*10 水滴水泥盆','12*12 圓筒水泥盆','14*14 水滴水泥盆','14*14 圓筒水泥盆',
+    '17*17 水滴水泥盆','19*19 圓筒水泥盆','23*22 圓筒水泥盆','22*21 水滴水泥盆',
+    '26*26 水滴水泥盆','30*27 鎂泥盆','38*35 鎂泥盆','32*27 水滴水泥盆'
+];
+
+// 預設標籤，登入後會從 Sheets 更新
+let ALL_TAGS = ['#寵物友善','#室內無光','#西曬','#招財','#辦公室','#送禮推薦','#室外陽台','#室內窗邊','#客廳擺飾','#新手友善'];
+
+let allPlants    = [];
+let pinInput     = '';
+let uploadedImgs = { add:['','','',''], edit:['','','',''], addvariant:['','','',''] };
+
+// ══ 密碼鎖 ══
+function pressKey(k) {
+    if (pinInput.length >= 8) return;
+    pinInput += k;
+    document.getElementById('keypad-display').innerText = '●'.repeat(pinInput.length);
+    if (pinInput.length >= ADMIN_PASSWORD.length) setTimeout(checkPin, 150);
+}
+function delKey() {
+    pinInput = pinInput.slice(0,-1);
+    document.getElementById('keypad-display').innerText = pinInput.length ? '●'.repeat(pinInput.length) : '　';
+}
+function checkPin() {
+    if (pinInput === ADMIN_PASSWORD) {
+        document.getElementById('lock-screen').style.display='none';
+        document.getElementById('admin-body').style.display='block';
+        initAdmin();
+    } else {
+        document.getElementById('lock-error').innerText='密碼錯誤，請再試一次';
+        pinInput='';
+        document.getElementById('keypad-display').innerText='　';
+        setTimeout(()=>document.getElementById('lock-error').innerText='',2000);
+    }
+}
+
+// ══ 初始化：先載入標籤，再建表單 ══
+async function initAdmin() {
+    try {
+        const res  = await fetch(SCRIPT_URL + '?action=getTags');
+        const json = await res.json();
+        if (json.success && json.tags && json.tags.length) {
+            ALL_TAGS = json.tags;
+        }
+    } catch(e) {}
+    buildForm('add');
+    loadPlants();
+}
+
+// ══ Tab ══
+function showTab(tab) {
+    document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+    document.querySelectorAll('.sub-page').forEach(p=>p.classList.remove('active'));
+    document.getElementById(`page-${tab}`).classList.add('active');
+    if (tab==='list'||tab==='edit'||tab==='addvariant') document.getElementById('tab-btn-list').classList.add('active');
+    if (tab==='add')  document.getElementById('tab-btn-add').classList.add('active');
+    if (tab==='tags') {
+        document.getElementById('tab-btn-tags').classList.add('active');
+        loadTagList();
+    }
+    if (tab==='list') loadPlants();
+}
+
+// ── 標籤管理 ──
+let currentTag = null;
+let originalTagState = {};
+
+async function loadTagList() {
+    const container = document.getElementById('tag-list-container');
+    container.innerHTML = '<div style="color:#aaa;font-size:0.82rem;">載入中…</div>';
+    try {
+        const res  = await fetch(SCRIPT_URL + '?action=getTags');
+        const json = await res.json();
+        // 同步更新 ALL_TAGS
+        if (json.success && json.tags && json.tags.length) ALL_TAGS = json.tags;
+        const tags = json.tags || [];
+        if (!tags.length) {
+            container.innerHTML = '<div style="color:#aaa;font-size:0.82rem;">尚無標籤</div>';
+            return;
+        }
+        container.innerHTML = tags.map(t => `
+            <div style="position:relative;">
+                <button onclick="toggleTagMenu('${t}',this)" style="background:rgba(255,255,255,0.5);border:1.5px solid rgba(0,0,0,0.08);border-radius:20px;padding:8px 18px;font-family:inherit;font-size:0.82rem;font-weight:700;cursor:pointer;color:var(--dark);">${t}</button>
+                <div id="tag-menu-${t.replace('#','')}" style="display:none;position:absolute;top:110%;left:0;background:white;border-radius:14px;box-shadow:0 4px 20px rgba(0,0,0,0.15);padding:8px;z-index:100;min-width:140px;">
+                    <button onclick="openTagPlants('${t}');closeAllTagMenus();" style="display:block;width:100%;text-align:left;padding:10px 14px;border:none;background:none;font-family:inherit;font-size:0.82rem;font-weight:700;cursor:pointer;border-radius:8px;" onmouseover="this.style.background='#f5f5f5'" onmouseout="this.style.background='none'">🌿 編輯植物</button>
+                    <button onclick="confirmRenameTag('${t}');closeAllTagMenus();" style="display:block;width:100%;text-align:left;padding:10px 14px;border:none;background:none;font-family:inherit;font-size:0.82rem;font-weight:700;cursor:pointer;border-radius:8px;" onmouseover="this.style.background='#f5f5f5'" onmouseout="this.style.background='none'">✏️ 修改名稱</button>
+                    <button onclick="confirmRemoveTag('${t}');closeAllTagMenus();" style="display:block;width:100%;text-align:left;padding:10px 14px;border:none;background:none;font-family:inherit;font-size:0.82rem;font-weight:700;cursor:pointer;border-radius:8px;color:var(--red);" onmouseover="this.style.background='#fff0f0'" onmouseout="this.style.background='none'">🗑️ 刪除標籤</button>
+                </div>
+            </div>`).join('');
+    } catch(e) {
+        container.innerHTML = '<div style="color:#c00;font-size:0.82rem;">⚠️ 載入失敗</div>';
+    }
+}
+
+async function addTagToSheet() {
+    let tag = document.getElementById('new-tag-input').value.trim();
+    if (!tag) return;
+    if (!tag.startsWith('#')) tag = '#' + tag;
+    try {
+        await fetch(SCRIPT_URL, {method:'POST', headers:{'Content-Type':'text/plain'}, body:JSON.stringify({action:'addTag', tag})});
+        document.getElementById('new-tag-input').value = '';
+        ALL_TAGS.push(tag);
+        showToast('✅ 標籤已新增');
+        loadTagList();
+    } catch(e) { showToast('⚠️ 新增失敗'); }
+}
+
+function toggleTagMenu(tag, btn) {
+    closeAllTagMenus();
+    const id = 'tag-menu-' + tag.replace('#','');
+    const menu = document.getElementById(id);
+    if (menu) menu.style.display = menu.style.display==='none' ? 'block' : 'none';
+    setTimeout(()=>{ document.addEventListener('click', closeAllTagMenus, {once:true}); }, 0);
+}
+function closeAllTagMenus() {
+    document.querySelectorAll('[id^="tag-menu-"]').forEach(m=>m.style.display='none');
+}
+function confirmRemoveTag(tag) {
+    const box = document.createElement('div');
+    box.id = 'del-tag-overlay';
+    box.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:9999;display:flex;align-items:center;justify-content:center;';
+    box.innerHTML=`
+        <div style="background:white;border-radius:20px;padding:30px;width:85%;max-width:320px;text-align:center;">
+            <h3 style="font-size:1rem;margin-bottom:8px;">刪除「${tag}」？</h3>
+            <p style="font-size:0.78rem;color:#888;margin-bottom:16px;">請輸入後台密碼確認</p>
+            <input type="password" id="del-tag-pwd" placeholder="輸入密碼" style="width:100%;padding:10px;border-radius:10px;border:1px solid #ccc;font-family:inherit;font-size:0.9rem;text-align:center;margin-bottom:16px;">
+            <div style="display:flex;gap:10px;">
+                <button onclick="document.getElementById('del-tag-overlay').remove()" style="flex:1;padding:12px;border-radius:10px;border:none;background:rgba(0,0,0,0.06);font-family:inherit;font-weight:700;cursor:pointer;">取消</button>
+                <button onclick="doRemoveTag('${tag}',this)" style="flex:1;padding:12px;border-radius:10px;border:none;background:#c00;color:white;font-family:inherit;font-weight:700;cursor:pointer;">確認刪除</button>
+            </div>
+        </div>`;
+    document.body.appendChild(box);
+    document.getElementById('del-tag-pwd').focus();
+}
+function confirmRenameTag(oldTag) {
+    const box = document.createElement('div');
+    box.id = 'rename-tag-overlay';
+    box.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:9999;display:flex;align-items:center;justify-content:center;';
+    box.innerHTML=`
+        <div style="background:white;border-radius:20px;padding:30px;width:85%;max-width:340px;text-align:center;">
+            <h3 style="font-size:1rem;margin-bottom:8px;">修改標籤名稱</h3>
+            <p style="font-size:0.78rem;color:#888;margin-bottom:12px;">目前：${oldTag}</p>
+            <input type="text" id="rename-tag-input" value="${oldTag}" style="width:100%;padding:10px;border-radius:10px;border:1px solid #ccc;font-family:inherit;font-size:0.9rem;text-align:center;margin-bottom:16px;">
+            <div style="display:flex;gap:10px;">
+                <button onclick="document.getElementById('rename-tag-overlay').remove()" style="flex:1;padding:12px;border-radius:10px;border:none;background:rgba(0,0,0,0.06);font-family:inherit;font-weight:700;cursor:pointer;">取消</button>
+                <button onclick="doRenameTag('${oldTag}',this)" style="flex:1;padding:12px;border-radius:10px;border:none;background:var(--green);color:white;font-family:inherit;font-weight:700;cursor:pointer;">確認修改</button>
+            </div>
+        </div>`;
+    document.body.appendChild(box);
+    const input = document.getElementById('rename-tag-input');
+    input.focus(); input.select();
+}
+
+async function doRenameTag(oldTag, btn) {
+    let newTag = document.getElementById('rename-tag-input').value.trim();
+    if (!newTag) return;
+    if (!newTag.startsWith('#')) newTag = '#' + newTag;
+    if (newTag === oldTag) { btn.closest('div[style]').remove(); return; }
+    btn.innerText = '更新中…'; btn.disabled = true;
+    try {
+        // 1. 新增新標籤
+        await fetch(SCRIPT_URL, {method:'POST', headers:{'Content-Type':'text/plain'},
+            body: JSON.stringify({action:'addTag', tag: newTag})});
+        // 2. 把所有有舊標籤的植物更新為新標籤
+        const updates = allPlants.filter(p => (p.tags||[]).includes(oldTag)).map(p => {
+            const tags = p.tags.map(t => t === oldTag ? newTag : t);
+            p.tags = tags;
+            return fetch(SCRIPT_URL, {method:'POST', headers:{'Content-Type':'text/plain'},
+                body: JSON.stringify({action:'updatePlantTags', plantId: p.plant_id, tags: tags.join(',')})});
+        });
+        await Promise.all(updates);
+        // 3. 刪除舊標籤
+        await fetch(SCRIPT_URL, {method:'POST', headers:{'Content-Type':'text/plain'},
+            body: JSON.stringify({action:'deleteTag', tag: oldTag})});
+        // 4. 更新本地 ALL_TAGS
+        ALL_TAGS = ALL_TAGS.map(t => t === oldTag ? newTag : t);
+        const overlay = document.getElementById('rename-tag-overlay');
+        if (overlay) overlay.remove();
+        showToast(`✅ 已改名為 ${newTag}，${updates.length} 株植物同步更新`);
+        loadTagList();
+    } catch(e) {
+        showToast('⚠️ 修改失敗');
+        btn.innerText = '確認修改'; btn.disabled = false;
+    }
+}
+
+async function doRemoveTag(tag, btn) {
+    const pwd = document.getElementById('del-tag-pwd').value;
+    if (pwd !== '1332') { showToast('⚠️ 密碼錯誤'); return; }
+    const delOverlay = document.getElementById('del-tag-overlay');
+    if (delOverlay) delOverlay.remove();
+    try {
+        await fetch(SCRIPT_URL, {method:'POST', headers:{'Content-Type':'text/plain'}, body:JSON.stringify({action:'deleteTag', tag})});
+        ALL_TAGS = ALL_TAGS.filter(t => t !== tag);
+        showToast('🗑️ 已刪除');
+        loadTagList();
+    } catch(e) { showToast('⚠️ 刪除失敗'); }
+}
+
+async function openTagPlants(tag) {
+    currentTag = tag;
+    document.getElementById('tag-plant-title').innerText = `🌿「${tag}」的植物`;
+    document.getElementById('tag-plant-section').style.display = 'block';
+    const list = document.getElementById('tag-plant-list');
+    list.innerHTML = '<div style="color:#aaa;font-size:0.82rem;padding:10px;">載入中…</div>';
+    if (!allPlants.length) await loadPlants();
+    const seen = new Set();
+    const plants = allPlants.filter(p => { if(seen.has(p.plant_id)) return false; seen.add(p.plant_id); return true; });
+    originalTagState = {};
+    plants.forEach(p => { originalTagState[p.plant_id] = (p.tags||[]).includes(tag); });
+    list.innerHTML = plants.map(p => {
+        const checked = (p.tags||[]).includes(tag) ? 'checked' : '';
+        return `<label style="display:flex;align-items:center;gap:10px;padding:10px;border-radius:10px;background:rgba(255,255,255,0.4);margin-bottom:8px;cursor:pointer;">
+            <input type="checkbox" ${checked} data-pid="${p.plant_id}" style="width:18px;height:18px;accent-color:var(--green);">
+            <span style="font-size:0.88rem;font-weight:700;">${p.name}</span>
+        </label>`;
+    }).join('');
+    list.scrollIntoView({behavior:'smooth', block:'start'});
+}
+
+function closeTagPlantSection() {
+    document.getElementById('tag-plant-section').style.display = 'none';
+    currentTag = null;
+}
+
+async function saveTagPlants() {
+    if (!currentTag) return;
+    const checkboxes = document.querySelectorAll('#tag-plant-list input[type=checkbox]');
+    const btn = document.querySelector('#tag-plant-section .sbtn.green');
+    btn.disabled = true; btn.innerText = '儲存中…';
+    try {
+        const updates = [];
+        checkboxes.forEach(cb => {
+            const plantId    = cb.dataset.pid;
+            const nowChecked = cb.checked;
+            const wasChecked = originalTagState[plantId] || false;
+            if (nowChecked === wasChecked) return;
+            const plant = allPlants.find(p => p.plant_id === plantId);
+            if (!plant) return;
+            let tags = [...(plant.tags||[])];
+            if (nowChecked && !tags.includes(currentTag)) tags.push(currentTag);
+            if (!nowChecked) tags = tags.filter(t => t !== currentTag);
+            plant.tags = tags;
+            updates.push({ plantId, tags: tags.join(',') });
+        });
+        if (!updates.length) {
+            showToast('沒有變動，無需儲存');
+            btn.disabled = false; btn.innerText = '💾 儲存';
+            return;
+        }
+        await Promise.all(updates.map(u =>
+            fetch(SCRIPT_URL, { method:'POST', headers:{'Content-Type':'text/plain'},
+                body: JSON.stringify({action:'updatePlantTags', plantId: u.plantId, tags: u.tags}) })
+        ));
+        showToast(`✅ 已更新 ${updates.length} 株植物`);
+        closeTagPlantSection();
+    } catch(e) {
+        showToast('⚠️ 儲存失敗');
+    } finally {
+        btn.disabled = false; btn.innerText = '💾 儲存';
+    }
+}
+
+// ══ 表單 HTML ══
+function formHTML(scope) {
+    const potOpts  = POT_OPTIONS.map(p=>`<option value="${p}">${p}</option>`).join('');
+    const tagChips = ALL_TAGS.map(t=>`<button type="button" class="tag-chip" data-tag="${t}" onclick="toggleTag('${scope}','${t}',this)">${t}</button>`).join('');
+    return `
+    <input type="hidden" id="${scope}-plant-id">
+    <input type="hidden" id="${scope}-variant-id">
+    <input type="hidden" id="${scope}-edit-vid">
+    <input type="hidden" id="${scope}-status" value="instock">
+
+    <div class="fsec">植物名稱</div>
+    <div class="frow full">
+        <div class="fw">
+            <label class="fl">植物名稱 <span class="req">*</span></label>
+            <input class="fi" id="${scope}-name" type="text" placeholder="例如：島嶼 ‧ 龜背芋" oninput="autoPlantId('${scope}')">
+        </div>
+    </div>
+
+    <div class="fsec">封面圖（列表卡片用，同植物只需上傳一次）</div>
+    <button type="button" class="fi" style="cursor:pointer;text-align:left;color:#aaa;" onclick="document.getElementById('${scope}-card-input').click()">📷 點此選擇封面圖片</button>
+    <input type="file" id="${scope}-card-input" accept="image/*" onchange="handleCardImg('${scope}',this)">
+    <img id="${scope}-card-preview" class="card-img-preview" alt="">
+    <p class="img-status" id="${scope}-card-status"></p>
+    <input type="hidden" id="${scope}-card-img">
+
+    <hr class="section-divider">
+    <div class="fsec">此尺寸規格</div>
+    <div class="frow">
+        <div class="fw">
+            <label class="fl">選擇盆器 <span class="req">*</span></label>
+            <select class="fi" id="${scope}-pot" onchange="updatePotLabel('${scope}')">
+                <option value="">請選擇盆器</option>${potOpts}
+            </select>
+        </div>
+        <div class="fw">
+            <label class="fl">價格 NT$ <span class="req">*</span></label>
+            <input class="fi" id="${scope}-price" type="number" placeholder="799">
+        </div>
+    </div>
+    <div class="frow">
+        <div class="fw">
+            <label class="fl">含盆高度最小值 cm <span class="req">*</span></label>
+            <input class="fi" id="${scope}-hmin" type="number" placeholder="30">
+        </div>
+        <div class="fw">
+            <label class="fl">含盆高度最大值 cm <span class="req">*</span></label>
+            <input class="fi" id="${scope}-hmax" type="number" placeholder="45">
+        </div>
+    </div>
+
+    <div class="fsec">庫存狀態</div>
+    <div class="status-sel">
+        <button class="sopt sel-instock" onclick="selStatus('${scope}','instock',this)">現貨</button>
+        <button class="sopt" onclick="selStatus('${scope}','preorder',this)">預購中</button>
+        <button class="sopt" onclick="selStatus('${scope}','soldout',this)">暫無存貨</button>
+        <button class="sopt" onclick="selStatus('${scope}','hidden',this)">下架隱藏</button>
+    </div>
+
+    <hr class="section-divider">
+    <div class="fsec">照顧資訊（同植物只需填一次）</div>
+    <div class="frow">
+        <div class="fw">
+            <label class="fl">適合空間 <span class="req">*</span></label>
+            <div class="tag-sel">
+                <label class="topt"><input type="checkbox" id="${scope}-sp-in"  onchange="syncDisplay('${scope}')"> 室內</label>
+                <label class="topt"><input type="checkbox" id="${scope}-sp-out" onchange="syncDisplay('${scope}')"> 室外</label>
+            </div>
+        </div>
+        <div class="fw">
+            <label class="fl">光照需求 <span class="req">*</span></label>
+            <div class="tag-sel">
+                <label class="topt"><input type="checkbox" id="${scope}-sun-full"   onchange="syncDisplay('${scope}')"> 全日照</label>
+                <label class="topt"><input type="checkbox" id="${scope}-sun-half"   onchange="syncDisplay('${scope}')"> 半日照</label>
+                <label class="topt"><input type="checkbox" id="${scope}-sun-ind"    onchange="syncDisplay('${scope}')"> 間接光</label>
+                <label class="topt"><input type="checkbox" id="${scope}-sun-bright" onchange="syncDisplay('${scope}')"> 明亮處</label>
+            </div>
+        </div>
+    </div>
+    <input type="hidden" id="${scope}-sun-text">
+    <input type="hidden" id="${scope}-space-text">
+
+    <div class="frow full">
+        <div class="fw">
+            <label class="fl">澆水頻率 <span class="req">*</span></label>
+            <div class="water-row">
+                <select class="fi" id="${scope}-water-sel" onchange="handleWaterSelect('${scope}')">
+                    <option value="">請選擇</option>
+                    <option value="2-3天（土乾馬上澆）">2-3天（土乾馬上澆）</option>
+                    <option value="3-4天（土乾1天後澆）">3-4天（土乾1天後澆）</option>
+                    <option value="5-7天（土乾2天後澆）">5-7天（土乾2天後澆）</option>
+                    <option value="1-2天（土半乾澆）">1-2天（土半乾澆）</option>
+                    <option value="4-5天（土乾後1天澆）">4-5天（土乾後1天澆）</option>
+                    <option value="8-10天（水分寧少勿多）">8-10天（水分寧少勿多）</option>
+                    <option value="custom">自行輸入…</option>
+                </select>
+                <input class="fi" id="${scope}-water-custom" type="text" placeholder="自行輸入澆水頻率">
+            </div>
+        </div>
+    </div>
+
+    <div class="fsec">懶懶的標籤 <span style="font-size:0.7rem;color:#aaa;font-weight:400;">非必填，同植物共用</span></div>
+    <div class="tags-selector" id="${scope}-tags-selector">${tagChips}</div>
+    <input type="hidden" id="${scope}-tags">
+
+    <div class="fsec">注意事項</div>
+    <div id="${scope}-notes-list"></div>
+    <button type="button" onclick="addNoteItem('${scope}')" style="width:100%;padding:10px;border-radius:10px;border:1.5px dashed #bbb;background:none;font-family:inherit;font-size:0.82rem;color:#888;cursor:pointer;margin-top:4px;">＋ 新增一條</button>
+
+    <hr class="section-divider">
+    <div class="fsec">📸 此尺寸照片（共4張）</div>
+    <button type="button" class="multi-img-btn" onclick="document.getElementById('${scope}-multi-input').click()">
+        📷 一次選取4張照片
+        <span class="multi-img-hint">選取後自動填入 左上→右上→左下→右下</span>
+    </button>
+    <input type="file" id="${scope}-multi-input" accept="image/*" multiple onchange="handleMultiImgUpload('${scope}',this)" style="display:none;">
+    <p style="font-size:0.68rem;color:#aaa;text-align:center;margin-top:6px;">💡 可拖曳照片格子來調換順序</p>
+    <div class="img-grid4" id="${scope}-img-grid"></div>
+
+    <button class="sbtn green" id="${scope}-submit-btn" onclick="submitForm('${scope}')">✅ 送出</button>
+    <button class="sbtn ghost" onclick="resetForm('${scope}')">清除重填</button>`;
+}
+
+function buildForm(scope) {
+    const cardId = scope==='add'?'add-form-card':scope==='edit'?'edit-form-card':'addvariant-form-card';
+    const card = document.getElementById(cardId);
+    const titleEl = card.querySelector('.form-title');
+    const titleHTML = titleEl ? titleEl.outerHTML : '';
+    card.innerHTML = titleHTML + formHTML(scope);
+    buildImgGrid(scope);
+    uploadedImgs[scope] = ['','','',''];
+    buildNotesList(scope, DEFAULT_NOTES);
+}
+
+// ══ 圖片格 ══
+function buildImgGrid(scope) {
+    const grid = document.getElementById(`${scope}-img-grid`);
+    if (!grid) return;
+    const labels = ['圖1（主圖）左上','圖2 右上','圖3 左下','圖4 右下'];
+    grid.innerHTML = '';
+    for (let i=0;i<4;i++) {
+        const div = document.createElement('div');
+        div.className = 'imgfw';
+        div.draggable = true;
+        div.dataset.idx = i;
+        div.dataset.scope = scope;
+        div.innerHTML = `
+            <label class="fl">${labels[i]}</label>
+            <div class="img-slot" id="${scope}-imgslot-${i}" onclick="document.getElementById('${scope}-imginput-${i}').click()" style="cursor:pointer;" title="點此換圖">
+                <img id="${scope}-imgprev-${i}" src="" alt="" style="display:none;width:100%;height:100%;object-fit:cover;border-radius:10px;">
+                <span class="img-slot-empty" id="${scope}-slot-empty-${i}">📷</span>
+                <input type="file" id="${scope}-imginput-${i}" accept="image/*" onchange="handleImgUpload('${scope}',${i},this)" style="display:none;">
+            </div>
+            <p class="img-status" id="${scope}-imgstatus-${i}"></p>`;
+        div.addEventListener('dragstart', e=>{ e.dataTransfer.setData('text/plain', `${scope}-${i}`); div.style.opacity='0.4'; });
+        div.addEventListener('dragend',   e=>{ div.style.opacity='1'; });
+        div.addEventListener('dragover',  e=>{ e.preventDefault(); div.style.outline='2px dashed var(--green)'; });
+        div.addEventListener('dragleave', e=>{ div.style.outline=''; });
+        div.addEventListener('drop', e=>{
+            e.preventDefault(); div.style.outline='';
+            const fromId  = e.dataTransfer.getData('text/plain');
+            const toId    = div.dataset.dragid;
+            if (fromId === toId) return;
+            const fromIdx = parseInt(fromId.split('-').pop());
+            const toIdx   = parseInt(toId.split('-').pop());
+            swapImgSlots(scope, fromIdx, toIdx);
+        });
+        div.dataset.dragid = `${scope}-${i}`;
+        grid.appendChild(div);
+    }
+}
+
+function swapImgSlots(scope, a, b) {
+    [uploadedImgs[scope][a], uploadedImgs[scope][b]] = [uploadedImgs[scope][b], uploadedImgs[scope][a]];
+    const prevA  = document.getElementById(`${scope}-imgprev-${a}`);
+    const prevB  = document.getElementById(`${scope}-imgprev-${b}`);
+    const emptyA = document.getElementById(`${scope}-slot-empty-${a}`);
+    const emptyB = document.getElementById(`${scope}-slot-empty-${b}`);
+    const stA    = document.getElementById(`${scope}-imgstatus-${a}`);
+    const stB    = document.getElementById(`${scope}-imgstatus-${b}`);
+    const tmpSrc  = prevA.src;            prevA.src            = prevB.src;            prevB.src            = tmpSrc;
+    const tmpDisp = prevA.style.display;  prevA.style.display  = prevB.style.display;  prevB.style.display  = tmpDisp;
+    const tmpEmp  = emptyA.style.display; emptyA.style.display = emptyB.style.display; emptyB.style.display = tmpEmp;
+    const tmpSt   = stA.innerText;        stA.innerText        = stB.innerText;        stB.innerText        = tmpSt;
+    const tmpStC  = stA.className;        stA.className        = stB.className;        stB.className        = tmpStC;
+}
+
+// ══ 注意事項 ══
+function buildNotesList(scope, notes) {
+    const list = document.getElementById(`${scope}-notes-list`);
+    if (!list) return;
+    list.innerHTML = '';
+    notes.forEach(n => addNoteItem(scope, n.emoji, n.text));
+}
+function addNoteItem(scope, emoji, text) {
+    const list = document.getElementById(`${scope}-notes-list`);
+    if (!list) return;
+    const emojiOpts = NOTE_EMOJIS.map(e=>`<option value="${e}" ${e===(emoji||'🌿')?'selected':''}>${e}</option>`).join('');
+    const div = document.createElement('div');
+    div.className = 'note-item';
+    div.innerHTML = `
+        <select class="note-emoji-sel">${emojiOpts}</select>
+        <input class="note-input" type="text" placeholder="輸入注意事項" value="${(text||'').replace(/"/g,'&quot;')}">
+        <button type="button" class="note-del-btn" onclick="this.parentElement.remove()">✕</button>`;
+    list.appendChild(div);
+}
+function getNotesValue(scope) {
+    const list = document.getElementById(`${scope}-notes-list`);
+    if (!list) return '';
+    return Array.from(list.querySelectorAll('.note-item')).map(item=>{
+        const emoji = item.querySelector('.note-emoji-sel').value;
+        const text  = item.querySelector('.note-input').value.trim();
+        return text ? `${emoji} ${text}` : '';
+    }).filter(Boolean).join('|');
+}
+function setNotesFromString(scope, str) {
+    const list = document.getElementById(`${scope}-notes-list`);
+    if (!list) return;
+    list.innerHTML = '';
+    if (!str) { buildNotesList(scope, DEFAULT_NOTES); return; }
+    str.split('|').map(s=>s.trim()).filter(Boolean).forEach(line => {
+        const emojiList = NOTE_EMOJIS.join('');
+        const re = new RegExp(`^([${emojiList}])\\s*`,'u');
+        const m  = line.match(re);
+        if (m) addNoteItem(scope, m[1], line.slice(m[0].length).trim());
+        else   addNoteItem(scope, '🌿', line);
+    });
+}
+
+// ══ 標籤 ══
+function toggleTag(scope, tag, btn) {
+    btn.classList.toggle('selected');
+    updateTagsHidden(scope);
+}
+function updateTagsHidden(scope) {
+    const selected = Array.from(document.querySelectorAll(`#${scope}-tags-selector .tag-chip.selected`)).map(b=>b.dataset.tag);
+    document.getElementById(`${scope}-tags`).value = selected.join(',');
+}
+function setTagsFromString(scope, str) {
+    const tags = str ? str.split(',').map(s=>s.trim()) : [];
+    document.querySelectorAll(`#${scope}-tags-selector .tag-chip`).forEach(btn=>{
+        btn.classList.toggle('selected', tags.includes(btn.dataset.tag));
+    });
+    updateTagsHidden(scope);
+}
+
+// ══ 輔助 ══
+function autoPlantId(scope) {
+    const name = document.getElementById(`${scope}-name`).value.trim();
+    const id = name.replace(/[·‧\s.\-]/g,'_').replace(/[^\w\u4e00-\u9fff]/g,'') || 'plant';
+    document.getElementById(`${scope}-plant-id`).value = id;
+}
+function autoVariantId(scope) {
+    const pid = document.getElementById(`${scope}-plant-id`).value || 'plant';
+    const pot = (document.getElementById(`${scope}-pot`).value||'').replace(/[\s*]/g,'').substring(0,6);
+    document.getElementById(`${scope}-variant-id`).value = `${pid}_${pot}_${Date.now().toString().slice(-5)}`;
+}
+function updatePotLabel(scope) { autoVariantId(scope); }
+function syncDisplay(scope) {
+    const space=[], sun=[];
+    if(document.getElementById(`${scope}-sp-in`).checked)     space.push('室內');
+    if(document.getElementById(`${scope}-sp-out`).checked)    space.push('室外');
+    if(document.getElementById(`${scope}-sun-full`).checked)  sun.push('全日照');
+    if(document.getElementById(`${scope}-sun-half`).checked)  sun.push('半日照');
+    if(document.getElementById(`${scope}-sun-ind`).checked)   sun.push('間接光');
+    if(document.getElementById(`${scope}-sun-bright`).checked)sun.push('明亮處');
+    document.getElementById(`${scope}-space-text`).value = space.join(' / ');
+    document.getElementById(`${scope}-sun-text`).value   = sun.join(' / ');
+}
+function handleWaterSelect(scope) {
+    document.getElementById(`${scope}-water-custom`).style.display =
+        document.getElementById(`${scope}-water-sel`).value==='custom' ? 'block' : 'none';
+}
+function getWaterValue(scope) {
+    const sel = document.getElementById(`${scope}-water-sel`).value;
+    return sel==='custom' ? document.getElementById(`${scope}-water-custom`).value.trim() : sel;
+}
+function selStatus(scope, val, btn) {
+    const cardId = scope==='add'?'add-form-card':scope==='edit'?'edit-form-card':'addvariant-form-card';
+    document.getElementById(cardId).querySelectorAll('.sopt').forEach(b=>b.className='sopt');
+    if(btn) btn.className=`sopt sel-${val}`;
+    document.getElementById(`${scope}-status`).value=val;
+}
+
+// ══ 圖片上傳 ══
+async function handleCardImg(scope, input) {
+    const file=input.files[0]; if(!file) return;
+    const prev=document.getElementById(`${scope}-card-preview`);
+    const st  =document.getElementById(`${scope}-card-status`);
+    prev.src=URL.createObjectURL(file); prev.style.display='block';
+    st.innerText='上傳中…'; st.className='img-status uploading';
+    const plantName = document.getElementById(`${scope}-name`).value||'未命名';
+    const url = await uploadToFirebase(file, plantName, '封面圖', undefined);
+    if(url){document.getElementById(`${scope}-card-img`).value=url; st.innerText='✅ 完成'; st.className='img-status done';}
+    else{st.innerText='⚠️ 失敗'; st.className='img-status error';}
+}
+async function handleMultiImgUpload(scope, input) {
+    if (input.files.length > 4) {
+        showToast('⚠️ 最多只能選4張照片，請重新選取');
+        input.value = '';
+        return;
+    }
+    const files = Array.from(input.files);
+    if (!files.length) return;
+    const plantName = document.getElementById(`${scope}-name`).value || '未命名';
+    const potLabel  = document.getElementById(`${scope}-pot`).value  || '未選盆器';
+    files.forEach((file, i) => {
+        const prev   = document.getElementById(`${scope}-imgprev-${i}`);
+        const empty  = document.getElementById(`${scope}-slot-empty-${i}`);
+        const status = document.getElementById(`${scope}-imgstatus-${i}`);
+        if (prev)   { prev.src = URL.createObjectURL(file); prev.style.display = 'block'; }
+        if (empty)  { empty.style.display = 'none'; }
+        if (status) { status.innerText = '上傳中…'; status.className = 'img-status uploading'; }
+    });
+    for (let i = 0; i < files.length; i++) {
+        const url = await uploadToFirebase(files[i], plantName, potLabel, i);
+        const status = document.getElementById(`${scope}-imgstatus-${i}`);
+        if (url) { uploadedImgs[scope][i] = url; if(status){status.innerText='✅ 完成'; status.className='img-status done';} }
+        else     { if(status){status.innerText='⚠️ 失敗'; status.className='img-status error';} }
+    }
+    input.value = '';
+}
+async function handleImgUpload(scope, idx, input) {
+    const file=input.files[0]; if(!file) return;
+    const prev  = document.getElementById(`${scope}-imgprev-${idx}`);
+    const empty = document.getElementById(`${scope}-slot-empty-${idx}`);
+    const st    = document.getElementById(`${scope}-imgstatus-${idx}`);
+    if(prev)  { prev.src=URL.createObjectURL(file); prev.style.display='block'; }
+    if(empty) { empty.style.display='none'; }
+    if(st)    { st.innerText='上傳中…'; st.className='img-status uploading'; }
+    const plantName = document.getElementById(`${scope}-name`).value||'未命名';
+    const potLabel  = document.getElementById(`${scope}-pot`).value||'未選盆器';
+    const url = await uploadToFirebase(file, plantName, potLabel, idx);
+    if(url){ uploadedImgs[scope][idx]=url; if(st){st.innerText='✅ 完成'; st.className='img-status done';} }
+    else   { if(st){st.innerText='⚠️ 失敗'; st.className='img-status error';} uploadedImgs[scope][idx]=''; }
+    input.value='';
+}
+// ══ Firebase Storage 設定 ══
+const FB_BUCKET  = 'yourgarden-storage.firebasestorage.app';
+const FB_API_KEY = 'AIzaSyAoZ56f0EEunWfcX525aisCbcPL4NahFF4';
+
+// Firebase Storage 上傳路徑規則：
+//   封面圖：plants/{植物名稱}/card.jpg
+//   照片：  plants/{植物名稱}/{盆器尺寸}/1.jpg ~ 4.jpg
+// potLabel 傳 '封面圖' 時走封面圖路徑，其他走照片路徑
+// idx = 0~3 對應 1.jpg~4.jpg（呼叫端傳入）
+
+async function uploadToFirebase(file, plantName, potLabel, imgIdx) {
+    // 決定 Storage 路徑
+    const encodedPlant = encodeURIComponent(plantName);
+    let storagePath;
+    if (potLabel === '封面圖') {
+        storagePath = `plants/${plantName}/card.jpg`;
+    } else {
+        const num = (imgIdx !== undefined) ? (imgIdx + 1) : 1;
+        storagePath = `plants/${plantName}/${potLabel}/${num}.jpg`;
+    }
+    const encodedPath = encodeURIComponent(storagePath);
+
+    // 先刪除舊檔案（如果存在）
+    try {
+        await fetch(
+            `https://firebasestorage.googleapis.com/v0/b/${FB_BUCKET}/o/${encodedPath}?key=${FB_API_KEY}`,
+            { method: 'DELETE' }
+        );
+    } catch(e) { /* 舊檔不存在沒關係 */ }
+
+    // 上傳新檔案
+    try {
+        const uploadRes = await fetch(
+            `https://firebasestorage.googleapis.com/v0/b/${FB_BUCKET}/o?uploadType=media&name=${encodedPath}&key=${FB_API_KEY}`,
+            { method: 'POST', headers: { 'Content-Type': file.type }, body: file }
+        );
+        if (!uploadRes.ok) return null;
+        // 回傳公開 URL
+        const url = `https://firebasestorage.googleapis.com/v0/b/${FB_BUCKET}/o/${encodedPath}?alt=media`;
+        return url;
+    } catch(e) {
+        return null;
+    }
+}
+
+// ══ 讀取列表 ══
+async function loadPlants() {
+    const c=document.getElementById('plant-list-container');
+    c.innerHTML='<div class="loading-row">🌿 載入中…</div>';
+    try{
+        const res=await fetch(`${SCRIPT_URL}?action=getPlants`);
+        const json=await res.json();
+        allPlants=json.plants||[];
+        renderPlantList();
+    }catch{c.innerHTML='<div class="loading-row" style="color:#c00;">⚠️ 無法載入</div>';}
+}
+function filterPlantList() {
+    const q = document.getElementById('plant-search').value.trim().toLowerCase();
+    document.querySelectorAll('.plant-group').forEach(g=>{
+        const name = g.dataset.name||'';
+        g.style.display = (!q || name.includes(q)) ? 'block' : 'none';
+    });
+}
+
+const dotCls    = {instock:'dot-instock',preorder:'dot-preorder',soldout:'dot-soldout',hidden:'dot-hidden'};
+const statusLbl = {instock:'現貨',preorder:'預購中',soldout:'暫無存貨',hidden:'已下架'};
+
+function renderPlantList() {
+    const c=document.getElementById('plant-list-container');
+    if(!allPlants.length){c.innerHTML='<div class="loading-row">尚無植物資料</div>';return;}
+    c.innerHTML=allPlants.map(p=>{
+        const variantCount=p.variants.length;
+        const rows=p.variants.map(v=>{
+            const isHidden=v.status==='hidden';
+            return `
+            <div class="variant-row">
+                <div class="status-dot ${dotCls[v.status]||'dot-hidden'}"></div>
+                <div style="flex:1;min-width:0;">
+                    <div class="variant-label">${v.pot_label}</div>
+                    <div class="variant-detail">NT$ ${v.price}｜${v.height_min}-${v.height_max}cm｜${statusLbl[v.status]||v.status}</div>
+                </div>
+                <div class="variant-actions">
+                    <button class="vbtn vbtn-edit" onclick="goEdit('${p.plant_id}','${v.variant_id}')">編輯</button>
+                    ${!isHidden
+                        ?`<button class="vbtn vbtn-sold" onclick="quickStatus('${v.variant_id}','soldout')">售完</button>
+                          <button class="vbtn vbtn-pre"  onclick="quickStatus('${v.variant_id}','preorder')">預購</button>
+                          <button class="vbtn vbtn-hide" onclick="quickStatus('${v.variant_id}','hidden')">下架</button>`
+                        :`<button class="vbtn vbtn-show" onclick="quickStatus('${v.variant_id}','instock')">上架</button>`}
+                    <button class="vbtn vbtn-del" onclick="confirmDelete('${v.variant_id}','${v.pot_label}')">刪除</button>
+                </div>
+            </div>`;
+        }).join('');
+        return `
+        <div class="plant-group" data-name="${p.name.toLowerCase()}" data-id="${p.plant_id}">
+            <div class="plant-group-header" onclick="toggleGroup(this)">
+                <img class="plant-thumb" src="${p.card_img||''}" onerror="this.style.background='#ccc'" alt="">
+                <div style="flex:1;min-width:0;">
+                    <div class="plant-group-name">${p.name}</div>
+                    <div class="plant-group-meta">${variantCount} 個尺寸</div>
+                </div>
+                <div class="plant-group-header-actions" onclick="event.stopPropagation()">
+                    <button class="add-variant-btn" onclick="goAddVariant('${p.plant_id}','${p.name}')">＋ 新增尺寸</button>
+                </div>
+                <span class="expand-icon">▼</span>
+            </div>
+            <div class="plant-variants">${rows}</div>
+        </div>`;
+    }).join('');
+}
+
+function toggleGroup(header) { header.parentElement.classList.toggle('expanded'); }
+
+// ══ 快速狀態 ══
+async function quickStatus(variantId, status) {
+    let tv=null,tp=null;
+    for(const p of allPlants){const v=p.variants.find(vv=>vv.variant_id===variantId);if(v){tv=v;tp=p;break;}}
+    if(!tv) return;
+    const payload=buildRawPayload(tp,{...tv,status});
+    try{
+        await fetch(SCRIPT_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({action:'updateVariant',variant:payload})});
+        showToast(status==='hidden'?'已下架':status==='soldout'?'已標示售完':status==='preorder'?'已設為預購':'已上架 🌿');
+        await loadPlants();
+    }catch{showToast('⚠️ 更新失敗');}
+}
+
+// ══ 刪除 ══
+function confirmDelete(variantId, label) {
+    document.getElementById('confirm-msg').innerText=`「${label}」將從系統完全移除，此操作無法復原。`;
+    document.getElementById('confirm-dialog').classList.add('show');
+    document.getElementById('confirm-del-btn').onclick=()=>doDelete(variantId);
+}
+function closeConfirm(){document.getElementById('confirm-dialog').classList.remove('show');}
+async function doDelete(variantId) {
+    closeConfirm();
+    try{
+        await fetch(SCRIPT_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({action:'deleteVariant',variantId})});
+        showToast('🗑️ 已刪除');
+        await loadPlants();
+    }catch{showToast('⚠️ 刪除失敗');}
+}
+
+// ══ 前往編輯 ══
+function goEdit(plantId, variantId) {
+    buildForm('edit');
+    const p=allPlants.find(pl=>pl.plant_id===plantId);
+    const v=p?.variants.find(vv=>vv.variant_id===variantId);
+    if(!v) return;
+    document.getElementById('edit-form-title').innerText=`✏️ 編輯：${v.pot_label}`;
+    document.getElementById('edit-edit-vid').value   =variantId;
+    document.getElementById('edit-plant-id').value   =plantId;
+    document.getElementById('edit-variant-id').value =variantId;
+    document.getElementById('edit-name').value        =p.name;
+    document.getElementById('edit-card-img').value    =p.card_img||'';
+    document.getElementById('edit-price').value       =v.price;
+    document.getElementById('edit-pot').value         =v.size_label||'';
+    document.getElementById('edit-hmin').value        =v.height_min;
+    document.getElementById('edit-hmax').value        =v.height_max;
+    if(p.card_img){const cp=document.getElementById('edit-card-preview');cp.src=p.card_img;cp.style.display='block';}
+    const wSel=document.getElementById('edit-water-sel');
+    const match=Array.from(wSel.options).find(o=>o.value===p.water);
+    if(match){wSel.value=p.water;}else if(p.water){wSel.value='custom';document.getElementById('edit-water-custom').value=p.water;document.getElementById('edit-water-custom').style.display='block';}
+    document.getElementById('edit-sp-in').checked      =p.space?.includes('室內');
+    document.getElementById('edit-sp-out').checked     =p.space?.includes('室外');
+    document.getElementById('edit-sun-full').checked   =p.sun?.includes('全日照');
+    document.getElementById('edit-sun-half').checked   =p.sun?.includes('半日照');
+    document.getElementById('edit-sun-ind').checked    =p.sun?.includes('間接光');
+    document.getElementById('edit-sun-bright').checked =p.sun?.includes('明亮處');
+    syncDisplay('edit');
+    setNotesFromString('edit', p.notes?.join('|')||'');
+    setTagsFromString('edit', p.tags?.join(',')||'');
+    v.images.forEach((src,i)=>{
+        if(!src) return;
+        uploadedImgs.edit[i]=src;
+        const prev  = document.getElementById(`edit-imgprev-${i}`);
+        const empty = document.getElementById(`edit-slot-empty-${i}`);
+        const st    = document.getElementById(`edit-imgstatus-${i}`);
+        if(prev)  { prev.src=src; prev.style.display='block'; }
+        if(empty) { empty.style.display='none'; }
+        if(st)    { st.innerText='✅ 已上傳'; st.className='img-status done'; }
+    });
+    selStatus('edit',v.status,document.querySelector(`#edit-form-card .sopt[onclick*="'${v.status}'"]`));
+    document.getElementById('edit-submit-btn').innerText='💾 儲存更新';
+    showTab('edit');
+}
+
+// ══ 新增尺寸 ══
+function goAddVariant(plantId, name) {
+    buildForm('addvariant');
+    document.getElementById('addvariant-form-title').innerText=`＋ 為「${name}」新增尺寸`;
+    document.getElementById('addvariant-plant-id').value=plantId;
+    document.getElementById('addvariant-name').value=name;
+    const p=allPlants.find(pl=>pl.plant_id===plantId);
+    if(p){
+        document.getElementById('addvariant-card-img').value=p.card_img||'';
+        if(p.card_img){const cp=document.getElementById('addvariant-card-preview');cp.src=p.card_img;cp.style.display='block';}
+        const wSel=document.getElementById('addvariant-water-sel');
+        const match=Array.from(wSel.options).find(o=>o.value===p.water);
+        if(match){wSel.value=p.water;}else if(p.water){wSel.value='custom';document.getElementById('addvariant-water-custom').value=p.water;document.getElementById('addvariant-water-custom').style.display='block';}
+        document.getElementById('addvariant-sp-in').checked      =p.space?.includes('室內');
+        document.getElementById('addvariant-sp-out').checked     =p.space?.includes('室外');
+        document.getElementById('addvariant-sun-full').checked   =p.sun?.includes('全日照');
+        document.getElementById('addvariant-sun-half').checked   =p.sun?.includes('半日照');
+        document.getElementById('addvariant-sun-ind').checked    =p.sun?.includes('間接光');
+        document.getElementById('addvariant-sun-bright').checked =p.sun?.includes('明亮處');
+        syncDisplay('addvariant');
+        setNotesFromString('addvariant', p.notes?.join('|')||'');
+        setTagsFromString('addvariant', p.tags?.join(',')||'');
+    }
+    document.getElementById('addvariant-submit-btn').innerText='✅ 新增此尺寸';
+    showTab('addvariant');
+}
+
+// ══ payload ══
+function buildPayload(scope) {
+    const space=[],sun=[];
+    if(document.getElementById(`${scope}-sp-in`).checked)     space.push('室內');
+    if(document.getElementById(`${scope}-sp-out`).checked)    space.push('室外');
+    if(document.getElementById(`${scope}-sun-full`).checked)  sun.push('全日照');
+    if(document.getElementById(`${scope}-sun-half`).checked)  sun.push('半日照');
+    if(document.getElementById(`${scope}-sun-ind`).checked)   sun.push('間接光');
+    if(document.getElementById(`${scope}-sun-bright`).checked)sun.push('明亮處');
+    return {
+        plant_id:   document.getElementById(`${scope}-plant-id`).value.trim(),
+        variant_id: document.getElementById(`${scope}-variant-id`).value.trim(),
+        name:       document.getElementById(`${scope}-name`).value.trim(),
+        size_label: document.getElementById(`${scope}-pot`).value,
+        pot_label:  document.getElementById(`${scope}-pot`).value,
+        price:      parseInt(document.getElementById(`${scope}-price`).value),
+        height_min: parseInt(document.getElementById(`${scope}-hmin`).value),
+        height_max: parseInt(document.getElementById(`${scope}-hmax`).value),
+        status:     document.getElementById(`${scope}-status`).value,
+        card_img:   document.getElementById(`${scope}-card-img`).value,
+        space:      space.join(','), sun: sun.join(','),
+        sun_text:   document.getElementById(`${scope}-sun-text`).value,
+        water:      getWaterValue(scope),
+        space_text: document.getElementById(`${scope}-space-text`).value,
+        notes:      getNotesValue(scope),
+        tags:       document.getElementById(`${scope}-tags`).value,
+        img1:uploadedImgs[scope][0], img2:uploadedImgs[scope][1],
+        img3:uploadedImgs[scope][2], img4:uploadedImgs[scope][3],
+    };
+}
+function buildRawPayload(p,v) {
+    return {plant_id:p.plant_id,variant_id:v.variant_id,name:p.name,size_label:v.size_label,pot_label:v.pot_label,price:v.price,height_min:v.height_min,height_max:v.height_max,status:v.status,card_img:p.card_img||'',space:p.space?.join(',')||'',sun:p.sun?.join(',')||'',sun_text:p.sun_text||'',water:p.water||'',space_text:p.space_text||'',notes:p.notes?.join('|')||'',tags:p.tags?.join(',')||'',img1:v.images[0]||'',img2:v.images[1]||'',img3:v.images[2]||'',img4:v.images[3]||''};
+}
+
+// ══ 必填驗證 ══
+function validateForm(scope) {
+    let ok = true;
+    const required = [`${scope}-name`,`${scope}-pot`,`${scope}-price`,`${scope}-hmin`,`${scope}-hmax`,`${scope}-water-sel`];
+    required.forEach(id=>{
+        const el=document.getElementById(id); if(!el) return;
+        const empty = !el.value.trim() || (el.tagName==='SELECT'&&el.value==='');
+        el.classList.toggle('required-error', empty);
+        if(empty) ok=false;
+    });
+    const spaceOk = document.getElementById(`${scope}-sp-in`).checked || document.getElementById(`${scope}-sp-out`).checked;
+    const sunOk   = document.getElementById(`${scope}-sun-full`).checked || document.getElementById(`${scope}-sun-half`).checked || document.getElementById(`${scope}-sun-ind`).checked || document.getElementById(`${scope}-sun-bright`).checked;
+    if(!spaceOk||!sunOk){ showToast('⚠️ 請選擇適合空間與光照需求'); ok=false; }
+    return ok;
+}
+
+// ══ 送出 ══
+async function submitForm(scope) {
+    const isEdit=scope==='edit';
+    if(scope!=='edit') autoVariantId(scope);
+    if(!validateForm(scope)) return;
+    const payload=buildPayload(scope);
+    if(!payload.plant_id||!payload.name||!payload.pot_label||!payload.price){showToast('⚠️ 請填寫必填欄位');return;}
+    const missingImgs = uploadedImgs[scope].filter(u=>!u);
+    if(missingImgs.length > 0){
+        showToast(`⚠️ 請上傳完成所有4張照片（還差 ${missingImgs.length} 張）`);
+        return;
+    }
+    const btn=document.getElementById(`${scope}-submit-btn`);
+    btn.disabled=true; btn.innerText='傳送中…';
+    try{
+        await fetch(SCRIPT_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({action:isEdit?'updateVariant':'addVariant',variant:payload})});
+        showToast(isEdit?'✅ 已更新':'✅ 已新增 🌿');
+        if(scope==='add') resetForm('add');
+        showTab('list');
+    }catch{showToast('⚠️ 傳送失敗');}
+    finally{btn.disabled=false;}
+}
+
+function resetForm(scope) { buildForm(scope); }
+
+function showToast(msg) {
+    const t=document.getElementById('admin-toast');
+    t.innerText=msg; t.style.display='block';
+    setTimeout(()=>t.style.display='none',3000);
+}
+</script>
+</body>
+</html>
